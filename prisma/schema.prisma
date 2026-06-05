@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  topic       String
+  title       String
+  description String
+
+  skillLevel  String   @default("beginner")
+  language    String   @default("en")
+  objectives  String?
+
+  useRag      Boolean  @default(false)
+  documentId  String?
+  document    SourceDocument? @relation(fields: [documentId], references: [id])
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  modules     Module[]
+  chatSessions ChatSession[]
+
+  @@index([topic])
+}
+
+model SourceDocument {
+  id        String   @id @default(cuid())
+  filename  String
+  mimeType  String   @default("application/pdf")
+  rawText   String   @db.Text
+
+  createdAt DateTime @default(now())
+
+  chunks    DocumentChunk[]
+  courses   Course[]
+}
+
+model DocumentChunk {
+  id         String   @id @default(cuid())
+  documentId String
+  document   SourceDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  index      Int
+  content    String   @db.Text
+  embedding  Json?
+
+  @@index([documentId])
+}
+
+model Module {
+  id       String @id @default(cuid())
+  title    String
+  position Int
+
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  lessons  Lesson[]
+}
+
+model Lesson {
+  id               String @id @default(cuid())
+  title            String
+  position         Int    @default(0)
+
+  difficulty       String?
+  estimatedMinutes Int?
+
+  contentJson Json?
+
+  moduleId String
+  module   Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  progress Progress[]
+  attempts QuestionAttempt[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  isGuest   Boolean  @default(false)
+
+  createdAt DateTime @default(now())
+
+  progress     Progress[]
+  attempts     QuestionAttempt[]
+  chatSessions ChatSession[]
+}
+
+model Progress {
+  id        String  @id @default(cuid())
+  userId    String
+  lessonId  String
+  completed Boolean @default(false)
+  score     Int?
+  attempts  Int     @default(0)
+
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+}
+
+model QuestionAttempt {
+  id         String   @id @default(cuid())
+  userId     String
+  lessonId   String
+  questionId String
+  correct    Boolean
+  answer     Json
+  createdAt  DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+}
+
+model ChatSession {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String?
+  lessonId  String?
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  messages ChatMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  role      String
+  content   String   @db.Text
+
+  createdAt DateTime @default(now())
+}
